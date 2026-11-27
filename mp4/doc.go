@@ -170,6 +170,16 @@ meta.Iref.GetToItemIDs("dimg", itemID) returns. In the other direction, [IrefBox
 the thumbnails (thmb), the auxiliary images such as an alpha plane (auxl) and the metadata items (cdsc)
 of an image. The package does not decode the pixels.
 
+The displayed geometry of an image is derived from its properties without decoding pixels.
+[MetaBox.GetPrimaryImageDisplay] handles the primary item, and [MetaBox.GetImageDisplay] any image item.
+They apply the clap crop, irot rotation and imir mirror in the order the properties are associated with
+the item, and return an [ImageDisplay] with the displayed width and height and an affine transformation
+from reconstructed to displayed coordinates. A 4x2 image whose only transform is a 90-degree irot is
+therefore displayed as 2x4:
+
+	display, err := meta.GetPrimaryImageDisplay()
+	dx, dy := display.Map(x, y) // reconstructed (x, y) to displayed (dx, dy)
+
 # More efficient I/O using SliceReader and SliceWriter
 
 The use of the interfaces [io.Reader] and [io.Writer] for reading and writing boxes gives a lot of

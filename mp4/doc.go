@@ -213,6 +213,21 @@ If a box name is unknown, it will result in an [UnknownBox] being created.
 
 How to add a new box to this package is described in [CONTRIBUTING.md].
 
+# HEIF and AVIF image items
+
+A HEIF, HEIC or AVIF file holds its images as items in a top-level [MetaBox], listed in its
+[IinfBox] with their type, and located in the file or in an [IdatBox] by its [IlocBox].
+The [IprpBox] gives each item properties such as the displayed dimensions of [IspeBox] and the
+auxiliary type of [AuxCBox], while [IrefBox] holds the references between items, for example the
+auxl reference from an auxiliary image to its primary image.
+
+[MetaBox.GetAlphaAssociation] resolves which alpha plane belongs to a primary image item. It returns
+an [AlphaImagePair] with the item IDs, image types, displayed pixel dimensions and iloc data
+locations of both items, but no pixels: the caller reads the coded image data from the locations and
+decodes it itself. The lookup rejects dangling or backwards auxl references, cycles, missing
+dimensions or data locations, non-alpha auxiliary images, more than one alpha candidate and
+mismatched dimensions.
+
 # Direct changes of attributes
 
 Many attributes are public and can therefore be changed freely.

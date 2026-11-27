@@ -130,32 +130,69 @@ func (t *TrafBox) ParseReadSenc(defaultIVSize byte, moofStartPos uint64) error {
 			//TODO. Re-enable
 			return fmt.Errorf("offset from saio (%d) relative moof start differs from senc data start %d", posFromSaio, senc.StartPos+16)
 			//fmt.Printf("offset from saio (%d) and moof differs from senc data start %d\n", posFromSaio, senc.StartPos+16)
-
 		}
 	}
 	perSampleIVSize := defaultIVSize
-	sbgp, sgpd := t.Sbgp, t.Sgpd
-	if sbgp != nil && sbgp.GroupingType == "seig" && sgpd != nil && sgpd.GroupingType == "seig" {
-		nrSbgpEntries := len(sbgp.SampleCounts)
-		if nrSbgpEntries != 1 {
-			return fmt.Errorf("sbgp entries = %d, only 1 supported for now", nrSbgpEntries)
-		}
-		sgpdEntryNr := sbgp.GroupDescriptionIndices[0]
-		if sgpdEntryNr != sbgpInsideOffset+1 {
-			return fmt.Errorf("sgpd entry number must be first inside = 65536 + 1")
-		}
-		if len(sgpd.SampleGroupEntries) == 0 {
-			return fmt.Errorf("sgpd has no seig entry")
-		}
-		sgpdEntry := sgpd.SampleGroupEntries[sgpdEntryNr-sbgpInsideOffset-1]
-		seigEntry := sgpdEntry.(*SeigSampleGroupEntry)
-		perSampleIVSize = seigEntry.PerSampleIVSize
+	if ivSize, ok, err := t.seigPerSampleIVSize(); err != nil {
+		return err
+	} else if ok {
+		perSampleIVSize = ivSize
 	}
 	err := senc.ParseReadBox(perSampleIVSize, t.Saiz)
 	if err != nil {
 		return err
 	}
 	return nil
+}
+
+// seigPerSampleIVSize resolves the per-sample IV size that the seig sbgp/sgpd boxes of the traf
+// prescribe. It returns ok=false when the traf has no seig sbgp/sgpd pair, or no fragment-local
+// sgpd entry applies, so the tenc default governs. All fragment-local seig entries that the sbgp
+// references must agree on the IV size, since one senc box is parsed with a single size. Index 0
+// entries and the 1..65535 indices that address the moov-level sgpd box (ISO/IEC 14496-12 8.9.4),
+// which a traf cannot resolve, fall back to the tenc default.
+func (t *TrafBox) seigPerSampleIVSize() (size byte, ok bool, err error) {
+	// Look among the children rather than at the Sbgp/Sgpd fields, which only point at the first
+	// box of each type, since a traf may carry other grouping types such as "seam" first.
+	sbgp := findSeigSbgpInTraf(t.Children)
+	sgpd := findSeigSgpdInTraf(t.Children)
+	if sbgp == nil || sgpd == nil {
+		return 0, false, nil
+	}
+	if len(sbgp.SampleCounts) != len(sbgp.GroupDescriptionIndices) {
+		return 0, false, fmt.Errorf("seig sbgp has %d sample counts but %d group description indices",
+			len(sbgp.SampleCounts), len(sbgp.GroupDescriptionIndices))
+	}
+	var resolved byte
+	for i, index := range sbgp.GroupDescriptionIndices {
+		if index == 0 || index < sbgpInsideOffset {
+			continue // The tenc default governs this run, or the index addresses the moov-level sgpd.
+		}
+		if index == sbgpInsideOffset {
+			return 0, false, fmt.Errorf("seig sbgp entry %d: group description index %d is the reserved value 65536",
+				i+1, index)
+		}
+		entryNr := index - sbgpInsideOffset
+		if entryNr > uint32(len(sgpd.SampleGroupEntries)) {
+			return 0, false, fmt.Errorf("seig sbgp entry %d: group description index %d has no sgpd entry",
+				i+1, index)
+		}
+		seigEntry, typeOK := sgpd.SampleGroupEntries[entryNr-1].(*SeigSampleGroupEntry)
+		if !typeOK {
+			return 0, false, fmt.Errorf("seig sbgp entry %d: sgpd entry %d is not a seig sample group entry",
+				i+1, entryNr)
+		}
+		if !ok {
+			size, ok = seigEntry.PerSampleIVSize, true
+			resolved = size
+			continue
+		}
+		if seigEntry.PerSampleIVSize != resolved {
+			return 0, false, fmt.Errorf("seig sbgp entries disagree on per-sample IV size: %d and %d",
+				resolved, seigEntry.PerSampleIVSize)
+		}
+	}
+	return size, ok, nil
 }
 
 // AddChild - add child box

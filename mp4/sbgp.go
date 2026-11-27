@@ -11,6 +11,14 @@ const (
 	sbgpInsideOffset = 65536
 )
 
+// SbgpInsideFragmentIndex converts the 1-based group description index of an entry in an sgpd box
+// inside a track fragment (traf) into the value stored in the sbgp group_description_index field.
+// Indices 1..65535 address the moov-level sgpd box; values from 65537 address the fragment's own
+// sgpd box, with 65536 reserved (ISO/IEC 14496-12 8.9.4).
+func SbgpInsideFragmentIndex(oneBasedIndex uint32) uint32 {
+	return sbgpInsideOffset + oneBasedIndex
+}
+
 // SbgpBox - Sample To Group Box, ISO/IEC 14496-12 6'th edition 2020 Section 8.9.2
 type SbgpBox struct {
 	Version                 byte

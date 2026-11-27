@@ -188,7 +188,7 @@ func (f *Fragment) AddChild(b Box) {
 // using authoritative encryption info from the init segment.
 // This is needed when the init segment is in a separate file and was not available during decoding.
 // The priority for determining perSampleIVSize is:
-// 1. seig sample group entry in the traf (checked inside ParseReadSenc)
+// 1. seig sample group entries in the traf (checked inside ParseReadSenc)
 // 2. tenc defaultPerSampleIVSize from the init segment
 // 3. heuristic using saiz sample sizes (fallback, already applied during decode if possible)
 func (f *Fragment) ParseSenc(init *InitSegment) error {

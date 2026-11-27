@@ -231,6 +231,48 @@ func TestParseSencWithSeig(t *testing.T) {
 	}
 }
 
+// TestParseSencMultipleSbgpEntries checks that ParseReadSenc accepts an seig sbgp with more than
+// one entry, which a key rotation produces. The entries reference one sgpd entry with 8-byte IVs, so
+// the senc must parse with perSampleIVSize 8 instead of failing on the multi-entry sbgp.
+func TestParseSencMultipleSbgpEntries(t *testing.T) {
+	segData, err := os.ReadFile("testdata/moof_enc.m4s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	segFile, err := mp4.DecodeFile(bytes.NewBuffer(segData))
+	if err != nil {
+		t.Fatal(err)
+	}
+	moof := segFile.Segments[0].Fragments[0].Moof
+	// Split the single 96-sample entry into two runs that both point at the one sgpd entry.
+	moof.Traf.Sbgp.SampleCounts = []uint32{48, 48}
+	moof.Traf.Sbgp.GroupDescriptionIndices = []uint32{
+		mp4.SbgpInsideFragmentIndex(1), mp4.SbgpInsideFragmentIndex(1),
+	}
+	// The extra sbgp entry moves the senc; drop the stale absolute saio offset, which makes
+	// ParseReadSenc skip the position check and resolve the senc from the box tree.
+	moof.Traf.Saio.Offset = nil
+	var reencoded bytes.Buffer
+	if err := moof.Encode(&reencoded); err != nil {
+		t.Fatal(err)
+	}
+	// A fresh decode leaves the senc read-but-not-parsed, so ParseReadSenc takes the multi-entry path.
+	box, err := mp4.DecodeBox(0, bytes.NewReader(reencoded.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	traf := box.(*mp4.MoofBox).Traf
+	if ok, parsed := traf.ContainsSencBox(); !ok || parsed {
+		t.Fatalf("senc present=%v parsed=%v, want present and deferred", ok, parsed)
+	}
+	if err := traf.ParseReadSenc(0, 0); err != nil {
+		t.Fatalf("ParseReadSenc with multiple sbgp entries: %v", err)
+	}
+	if got := traf.Senc.PerSampleIVSize(); got != 8 {
+		t.Errorf("perSampleIVSize = %d, want 8", got)
+	}
+}
+
 // TestParseSencGuessThenReparse tests that a heuristic-parsed senc can be re-parsed
 // with an authoritative value, and that re-parsing with 0 is a no-op.
 func TestParseSencGuessThenReparse(t *testing.T) {

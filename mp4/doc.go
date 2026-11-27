@@ -236,6 +236,27 @@ It can reduce the size of the [TrunBox] by finding and writing default
 values in the [TfhdBox] and omitting the corresponding values from the [TrunBox].
 Note that this may change the size of all ancestor boxes of the [TrunBox].
 
+# Per-sample encryption plans
+
+A common-encryption track (ISO/IEC 23001-7) carries its default KID and IV settings in a tenc box
+inside the sample entry's sinf box. Sample-to-group boxes (sbgp) with grouping type "seig" can map
+runs of samples to sample group entries of an sgpd box, each with its own KID, IV size and
+protection flag, which is how a track rotates keys between samples. In a fragmented track the sbgp
+and sgpd boxes may be repeated inside each traf. Their group description indices 1..65535 then
+address the seig sgpd box of the track's stbl in the moov, and indices above 65536 address that
+traf's own sgpd entries; index 0 keeps the tenc default.
+
+[File.ProtectionPlan] expands the tenc defaults together with every seig sbgp/sgpd mapping of one
+track into contiguous, 1-based sample number ranges of [SampleProtection], each giving the effective
+KID, IV mode and whether the samples are encrypted. Sample numbers are continuous across fragments.
+For streaming, [ProtectionPlanBuilder] builds the same plan one fragment at a time with
+[ProtectionPlanBuilder.AddFragment], starting from the tenc box of the init segment and, when the
+track has an stbl sgpd box, [ProtectionPlanBuilder.InitWithSampleTable]. Both read box metadata
+only; they never read keys or media sample data. Malformed declarations, such as a missing sgpd
+entry, sbgp sample counts that do not match the fragment, a protected entry without a valid KID or
+two seig sbgp boxes in one traf, are returned as errors. Samples that an seig entry marks with
+isProtected=0 are reported as unencrypted.
+
 # Sample Number Offset
 
 Following the ISOBMFF standard, sample numbers and other numbers start at 1 (one-based).

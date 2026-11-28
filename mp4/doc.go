@@ -242,6 +242,19 @@ Following the ISOBMFF standard, sample numbers and other numbers start at 1 (one
 This applies to arguments of functions and methods.
 The actual storage in slices is zero-based, so sample nr 1 has index 0 in the corresponding slice.
 
+# Cross-track timing reports
+
+The video and audio tracks of a fragmented stream can use different media timescales, so samples that look
+aligned at the start of a fragment may present tens of milliseconds apart. [File.TrackOffsetReport] gives a
+read-only report of the audio-minus-video offset for every fragment of two tracks, without changing the
+samples or the decoded boxes. For each track it derives the presentation time of the first presentable
+sample and the end time from the mdhd timescale, the tfdt baseMediaDecodeTime (or a zero base for a missing
+tfdt), the trun sample durations and composition time offsets, and maps them through the track's edit list.
+B-frame reordering shifts the first presentable sample, while an omitted track, an empty fragment, a
+missing tfdt, a 32-bit tfdt wraparound, a decode-time gap, a trimmed edit and an arithmetic overflow are
+each reported with a flag on [TrackFragmentTiming]. The offsets are exact fractions in seconds, accessible
+through [TimeOffset.SecondsNum], [TimeOffset.Milliseconds] and [TimeOffset.InTimescale].
+
 [examples/initcreator]: https://pkg.go.dev/github.com/Eyevinn/mp4ff/examples/initcreator
 [examples/segmenter]: https://pkg.go.dev/github.com/Eyevinn/mp4ff/examples/segmenter
 [BENCHMARKS.md]: https://github.com/Eyevinn/mp4ff/blob/master/BENCHMARKS.md
